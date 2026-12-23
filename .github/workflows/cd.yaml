@@ -5,9 +5,17 @@ on:
     paths:
       - 'VERSION'
 
+permissions:
+  contents: read
+
 jobs:
   release:
-    uses: jeffersonlab/java-workflows/.github/workflows/gh-release.yaml@v2
+    permissions:
+      # Create the tag and the GitHub release
+      contents: write
+      # Read the release notes from the merged pull request
+      pull-requests: read
+    uses: jeffersonlab/java-workflows/.github/workflows/gh-release.yaml@v3
     with:
       files: build/libs/myquery.war
 
