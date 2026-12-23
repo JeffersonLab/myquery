@@ -46,6 +46,11 @@ public class IntervalController extends QueryController {
       throws ServletException, IOException {
     String jsonp = request.getParameter("jsonp");
 
+    if (!ResponseUtil.isValidCallback(jsonp)) {
+      ResponseUtil.writeInvalidCallback(response);
+      return;
+    }
+
     if (jsonp != null) {
       response.setContentType("application/javascript");
     } else {
@@ -77,13 +82,13 @@ public class IntervalController extends QueryController {
 
     try {
       if (c == null || c.trim().isEmpty()) {
-        throw new Exception("Channel (c) is required");
+        throw new BadRequestException("Channel (c) is required");
       }
       if (b == null || b.trim().isEmpty()) {
-        throw new Exception("Begin Date (b) is required");
+        throw new BadRequestException("Begin Date (b) is required");
       }
       if (e == null || e.trim().isEmpty()) {
-        throw new Exception("End Date (e) is required");
+        throw new BadRequestException("End Date (e) is required");
       }
       // Replace ' ' with 'T' if present
       b = b.replace(' ', 'T');
@@ -111,7 +116,7 @@ public class IntervalController extends QueryController {
       metadata = service.findMetadata(c);
 
       if (metadata == null) {
-        throw new Exception(
+        throw new BadRequestException(
             "Unable to find channel: '" + c + "' in deployment: '" + deployment + "'");
       }
 
@@ -189,7 +194,7 @@ public class IntervalController extends QueryController {
       }
     } catch (Exception ex) {
       LOGGER.log(Level.SEVERE, "Unable to service request", ex);
-      errorReason = ex.getMessage();
+      errorReason = ResponseUtil.getErrorReason(ex);
 
       try {
         if (stream != null) {

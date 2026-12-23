@@ -48,6 +48,11 @@ public class MySamplerController extends QueryController {
       throws IOException, ServletException {
     String jsonp = request.getParameter("jsonp");
 
+    if (!ResponseUtil.isValidCallback(jsonp)) {
+      ResponseUtil.writeInvalidCallback(response);
+      return;
+    }
+
     String errorReason = null;
     List<String> channels = null;
     MySamplerWebService service = null;
@@ -79,20 +84,20 @@ public class MySamplerController extends QueryController {
       } else if (x != null && x.equals("n")) {
         strategy = MySamplerStream.Strategy.N_QUERIES;
       } else if (x != null) {
-        throw new Exception("Unrecognized strategy: " + "'" + x + "'");
+        throw new BadRequestException("Unrecognized strategy: " + "'" + x + "'");
       }
 
       if (c == null || c.trim().isEmpty()) {
-        throw new Exception("Channel (c) is required");
+        throw new BadRequestException("Channel (c) is required");
       }
       if (b == null || b.trim().isEmpty()) {
-        throw new Exception("Begin Date (b) is required");
+        throw new BadRequestException("Begin Date (b) is required");
       }
       if (n == null || n.trim().isEmpty()) {
-        throw new Exception("Number of sampler (n) is required");
+        throw new BadRequestException("Number of sampler (n) is required");
       }
       if (s == null || s.trim().isEmpty()) {
-        throw new Exception("Step size (s) in milliseconds is required");
+        throw new BadRequestException("Step size (s) in milliseconds is required");
       }
 
       // Replace ' ' with 'T' if present
@@ -114,13 +119,14 @@ public class MySamplerController extends QueryController {
       try {
         channels = Arrays.asList(c.split(","));
       } catch (PatternSyntaxException ex) {
-        throw new Exception("Error parsing comma separated channel list: " + c);
+        throw new BadRequestException("Error parsing comma separated channel list: " + c);
       }
 
       try {
         intervalMillis = Long.parseLong(s);
       } catch (NumberFormatException ex) {
-        throw new Exception("Error parsing sample interval (s) in milliseconds: '" + s + "'");
+        throw new BadRequestException(
+            "Error parsing sample interval (s) in milliseconds: '" + s + "'");
       }
       if (intervalMillis > 315_360_000_000L) {
         throw new IllegalArgumentException("Sample interval (s) must be less than 10 years.");
@@ -128,7 +134,7 @@ public class MySamplerController extends QueryController {
       try {
         sampleCount = Long.parseLong(n);
       } catch (NumberFormatException ex) {
-        throw new Exception("Error parsing number of samples (n): '" + n + "'");
+        throw new BadRequestException("Error parsing number of samples (n): '" + n + "'");
       }
 
       // Don't tell client to cache response if contains future bounds!
@@ -141,7 +147,7 @@ public class MySamplerController extends QueryController {
 
     } catch (Exception ex) {
       LOGGER.log(Level.SEVERE, "Unable to service request", ex);
-      errorReason = ex.getMessage();
+      errorReason = ResponseUtil.getErrorReason(ex);
     }
 
     DateTimeFormatter timestampFormatter = FormatUtil.getInstantFormatter(f);
@@ -191,7 +197,9 @@ public class MySamplerController extends QueryController {
       // any channels, let's write the error and close out.
       if (errorReason != null) {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        out.write(("{\"error\": \"" + errorReason + "\"}").getBytes(StandardCharsets.UTF_8));
+        JsonGenerator errorGen = Json.createGenerator(out);
+        errorGen.writeStartObject().write("error", errorReason).writeEnd();
+        errorGen.flush();
         if (jsonp != null) {
           out.write((");").getBytes(StandardCharsets.UTF_8));
         }
@@ -273,12 +281,13 @@ public class MySamplerController extends QueryController {
     try {
       metadata = service.findMetadata(channel);
       if (metadata == null) {
-        throw new Exception(
+        throw new BadRequestException(
             "Unable to find channel: '" + channel + "' in deployment: '" + deployment + "'");
       }
       writeMetadata("metadata", gen, metadata);
     } catch (Exception ex) {
-      gen.write("error", ex.getMessage());
+      LOGGER.log(Level.SEVERE, "Unable to service request for channel", ex);
+      gen.write("error", ResponseUtil.getErrorReason(ex));
       gen.writeEnd();
       return true;
     }
@@ -301,7 +310,8 @@ public class MySamplerController extends QueryController {
             adjustMillisWithServerOffset,
             timestampFormatter);
       } catch (Exception ex) {
-        gen.write("error", ex.getMessage());
+        LOGGER.log(Level.SEVERE, "Unable to service request for channel", ex);
+        gen.write("error", ResponseUtil.getErrorReason(ex));
         gen.writeEnd();
         return true;
       }
@@ -377,7 +387,8 @@ public class MySamplerController extends QueryController {
       // Can't just return or else we leave a connection open
       error = true;
       try {
-        gen.write("error", ex.getMessage());
+        LOGGER.log(Level.SEVERE, "Unable to service request for channel", ex);
+        gen.write("error", ResponseUtil.getErrorReason(ex));
       } catch (Exception writeEx) {
         LOGGER.log(Level.SEVERE, "Error trying to write error message.", writeEx);
         throw new ServletException("Error trying to write error message to JSON", writeEx);

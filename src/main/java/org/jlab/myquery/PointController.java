@@ -41,6 +41,11 @@ public class PointController extends QueryController {
       throws ServletException, IOException {
     String jsonp = request.getParameter("jsonp");
 
+    if (!ResponseUtil.isValidCallback(jsonp)) {
+      ResponseUtil.writeInvalidCallback(response);
+      return;
+    }
+
     if (jsonp != null) {
       response.setContentType("application/javascript");
     } else {
@@ -65,10 +70,10 @@ public class PointController extends QueryController {
 
     try {
       if (c == null || c.trim().isEmpty()) {
-        throw new Exception("Channel (c) is required");
+        throw new BadRequestException("Channel (c) is required");
       }
       if (t == null || t.trim().isEmpty()) {
-        throw new Exception("Time of Interest (t) is required");
+        throw new BadRequestException("Time of Interest (t) is required");
       }
       // Repace ' ' with 'T' if present
       t = t.replace(' ', 'T');
@@ -91,7 +96,7 @@ public class PointController extends QueryController {
       metadata = service.findMetadata(c);
 
       if (metadata == null) {
-        throw new Exception(
+        throw new BadRequestException(
             "Unable to find channel: '" + c + "' in deployment: '" + deployment + "'");
       }
 
@@ -114,7 +119,7 @@ public class PointController extends QueryController {
 
     } catch (Exception ex) {
       LOGGER.log(Level.SEVERE, "Unable to service request", ex);
-      errorReason = ex.getMessage();
+      errorReason = ResponseUtil.getErrorReason(ex);
     }
 
     boolean formatAsMillisSinceEpoch = (u != null);
