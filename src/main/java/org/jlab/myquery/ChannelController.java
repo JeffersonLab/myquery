@@ -2,7 +2,6 @@ package org.jlab.myquery;
 
 import jakarta.json.Json;
 import jakarta.json.stream.JsonGenerator;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,6 +35,11 @@ public class ChannelController extends QueryController {
       throws IOException {
     String jsonp = request.getParameter("jsonp");
 
+    if (!ResponseUtil.isValidCallback(jsonp)) {
+      ResponseUtil.writeInvalidCallback(response);
+      return;
+    }
+
     if (jsonp != null) {
       response.setContentType("application/javascript");
     } else {
@@ -52,7 +56,7 @@ public class ChannelController extends QueryController {
 
     try {
       if (q == null || q.trim().isEmpty()) {
-        throw new Exception("Query (q) is required");
+        throw new BadRequestException("Query (q) is required");
       }
 
       String deployment = "ops";
@@ -70,7 +74,7 @@ public class ChannelController extends QueryController {
         try {
           limit = Long.parseLong(l);
         } catch (NumberFormatException e) {
-          throw new ServletException("limit is not a number: " + l, e);
+          throw new BadRequestException("limit is not a number: " + l, e);
         }
       }
 
@@ -78,7 +82,7 @@ public class ChannelController extends QueryController {
         try {
           offset = Long.parseLong(o);
         } catch (NumberFormatException e) {
-          throw new ServletException("offset is not a number: " + o, e);
+          throw new BadRequestException("offset is not a number: " + o, e);
         }
       }
 
@@ -88,7 +92,7 @@ public class ChannelController extends QueryController {
       CacheAndEncodingFilter.disableCaching(response);
     } catch (Exception ex) {
       LOGGER.log(Level.SEVERE, "Unable to service request", ex);
-      errorReason = ex.getMessage();
+      errorReason = ResponseUtil.getErrorReason(ex);
     }
 
     OutputStream out = response.getOutputStream();

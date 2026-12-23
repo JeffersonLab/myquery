@@ -42,6 +42,11 @@ public class MyStatsController extends QueryController {
       throws IOException {
     String jsonp = request.getParameter("jsonp");
 
+    if (!ResponseUtil.isValidCallback(jsonp)) {
+      ResponseUtil.writeInvalidCallback(response);
+      return;
+    }
+
     if (jsonp != null) {
       response.setContentType("application/javascript");
     } else {
@@ -65,13 +70,13 @@ public class MyStatsController extends QueryController {
 
     try {
       if (c == null || c.trim().isEmpty()) {
-        throw new Exception("Channel list (c) is required");
+        throw new BadRequestException("Channel list (c) is required");
       }
       if (b == null || b.trim().isEmpty()) {
-        throw new Exception("Begin Date (b) is required");
+        throw new BadRequestException("Begin Date (b) is required");
       }
       if (e == null || e.trim().isEmpty()) {
-        throw new Exception("End Date (e) is required");
+        throw new BadRequestException("End Date (e) is required");
       }
 
       // Replace ' ' with 'T' if present
@@ -105,13 +110,13 @@ public class MyStatsController extends QueryController {
       try {
         channels = Arrays.asList(c.split(","));
       } catch (PatternSyntaxException ex) {
-        throw new Exception("Error parsing comma separated channel list: " + c);
+        throw new BadRequestException("Error parsing comma separated channel list: " + c);
       }
 
       for (String channel : channels) {
         Metadata metadata = service.findMetadata(channel);
         if (metadata == null) {
-          throw new Exception(
+          throw new BadRequestException(
               "Unable to find channel: '" + channel + "' in deployment: '" + deployment + "'");
         }
         metadatas.add(metadata);
@@ -121,10 +126,10 @@ public class MyStatsController extends QueryController {
       try {
         numBins = Long.parseLong(n);
       } catch (NumberFormatException ex) {
-        throw new Exception("Error parsing number of bins (n): '" + n + "'");
+        throw new BadRequestException("Error parsing number of bins (n): '" + n + "'");
       }
       if (numBins < 1) {
-        throw new Exception("Number of bins must be >= 1.");
+        throw new BadRequestException("Number of bins must be >= 1.");
       }
 
       boolean updatesOnly = (d != null);
@@ -164,7 +169,7 @@ public class MyStatsController extends QueryController {
 
     } catch (Exception ex) {
       LOGGER.log(Level.SEVERE, "Unable to service request", ex);
-      errorReason = ex.getMessage();
+      errorReason = ResponseUtil.getErrorReason(ex);
     }
 
     DateTimeFormatter timestampFormatter = FormatUtil.getInstantFormatter(f);
